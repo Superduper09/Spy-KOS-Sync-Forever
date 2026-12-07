@@ -12,8 +12,7 @@ Spy.DatabaseVersion = "1.1"
 Spy.KOSSyncVersion = "1.0.19"
 Spy.Signature = "[Spy]"
 Spy.ButtonLimit = 15
-Spy.MaximumPlayerLevel = MAX_PLAYER_LEVEL_TABLE[GetExpansionLevel()]
---Spy.MaximumPlayerLevel = GetMaxLevelForLatestExpansion()
+Spy.MaximumPlayerLevel = GetMaxLevelForPlayerExpansion()
 Spy.MapNoteLimit = 20
 Spy.MapProximityThreshold = 0.02
 Spy.CurrentMapNote = 1
@@ -716,6 +715,32 @@ Spy.options = {
 						Spy.db.profile.WarnOnKOS = value
 					end,
 				},
+				WarnOnWatch = {
+					name = L["WarnOnWatch"],
+					desc = L["WarnOnWatchDescription"],
+					type = "toggle",
+					order = 10.5,
+					width = "full",
+					get = function(info)
+						return Spy.db.profile.WarnOnWatch
+					end,
+					set = function(info, value)
+						Spy.db.profile.WarnOnWatch = value
+					end,
+				},
+				WarnOnTargetsYou = {
+					name = L["WarnOnTargetsYou"],
+					desc = L["WarnOnTargetsYouDescription"],
+					type = "toggle",
+					order = 10.6,
+					width = "full",
+					get = function(info)
+						return Spy.db.profile.WarnOnTargetsYou
+					end,
+					set = function(info, value)
+						Spy.db.profile.WarnOnTargetsYou = value
+					end,
+				},
 				WarnOnKOSGuild = {
 					name = L["WarnOnKOSGuild"],
 					desc = L["WarnOnKOSGuildDescription"],
@@ -1279,7 +1304,9 @@ Spy.optionsSlash = {
 			order = 7,
 			pattern = ".",	-- Changed so names with special characters can be added
 			set = function(info, value)
-				if Spy_IgnoreList[value] or strmatch(value, "[%s%d]+") then
+				-- Forever names can contain spaces, so only digits make a name invalid.
+				value = strtrim(value)
+				if Spy_IgnoreList[value] or value == "" or strmatch(value, "%d") then
 					DEFAULT_CHAT_FRAME:AddMessage(value .. " - " .. L["InvalidInput"])
 				else
 					Spy:ToggleKOSPlayer(not SpyPerCharDB.KOSData[value], value)
@@ -1294,7 +1321,8 @@ Spy.optionsSlash = {
 			order = 8,
 			pattern = ".",
 			set = function(info, value)
-				if Spy_IgnoreList[value] or strmatch(value, "[%s%d]+") then
+				value = strtrim(value)
+				if Spy_IgnoreList[value] or value == "" or strmatch(value, "%d") then
 					DEFAULT_CHAT_FRAME:AddMessage(value .. " - " .. L["InvalidInput"])
 				else
 					Spy:ToggleIgnorePlayer(not SpyPerCharDB.IgnoreData[value], value)
@@ -1338,6 +1366,46 @@ Spy.optionsSlash = {
 			order = 12,
 			func = function()
 				Spy:ForceFullKOSSync()
+			end,
+			dialogHidden = true
+		},
+		watch = {
+			name = L["Watch"],
+			desc = L["WatchDescription"],
+			type = 'input',
+			order = 14,
+			set = function(info, value)
+				Spy:WatchCommand(value)
+			end,
+			dialogHidden = true
+		},
+		unwatch = {
+			name = L["Unwatch"],
+			desc = L["UnwatchDescription"],
+			type = 'input',
+			order = 15,
+			set = function(info, value)
+				Spy:UnwatchCommand(value)
+			end,
+			dialogHidden = true
+		},
+		nameplates = {
+			name = L["Nameplates"],
+			desc = L["NameplatesDescription"],
+			type = 'execute',
+			order = 17,
+			func = function()
+				Spy:TurnOnNameplates()
+			end,
+			dialogHidden = true
+		},
+		watchlist = {
+			name = L["WatchList"],
+			desc = L["WatchListDescription"],
+			type = 'execute',
+			order = 16,
+			func = function()
+				Spy:WatchListCommand()
 			end,
 			dialogHidden = true
 		},
@@ -1490,6 +1558,8 @@ local Default_Profile = {
 		WarnOnStealth=true,
 		WarnOnKOS=true,
 		WarnOnKOSGuild=false,
+		WarnOnWatch=true,
+		WarnOnTargetsYou=true,
 		WarnOnRace=false,
 		SelectWarnRace="None",
 		DisplayWarnings="Default",
@@ -1577,6 +1647,9 @@ function Spy:CheckDatabase()
 	if SpyDB.AccountStats == nil then SpyDB.AccountStats = {} end
 	if SpyDB.AccountStats[Spy.RealmName] == nil then SpyDB.AccountStats[Spy.RealmName] = {} end
 	if SpyDB.AccountStats[Spy.RealmName][Spy.FactionName] == nil then SpyDB.AccountStats[Spy.RealmName][Spy.FactionName] = {} end
+	-- Stays on this account: the watch list is never sent over addon comms.
+	if SpyDB.WatchData == nil then SpyDB.WatchData = {} end
+	if SpyDB.WatchData[Spy.RealmName] == nil then SpyDB.WatchData[Spy.RealmName] = {} end
 	-- Migrate old AccountStats format (combined) to new format (per-character)
 	Spy:MigrateAccountStats()
 --[[	if Spy.db.profile == nil then Spy.db.profile = Default_Profile.profile end
@@ -1871,10 +1944,15 @@ function Spy:OnEnable(first)
 	Spy:RegisterEvent("UNIT_FACTION", "ZoneChangedEvent")
 	Spy:RegisterEvent("PLAYER_TARGET_CHANGED", "PlayerTargetEvent")
 	Spy:RegisterEvent("UPDATE_MOUSEOVER_UNIT", "PlayerMouseoverEvent")
-	Spy:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED", "CombatLogEvent")
+	-- Forever forbids addons from registering COMBAT_LOG_EVENT_UNFILTERED, so CombatLogEvent never runs.
 	Spy:RegisterEvent("UNIT_PET", "UnitPets")
 	Spy:RegisterEvent("PLAYER_REGEN_ENABLED", "LeftCombatEvent")
 	Spy:RegisterEvent("PLAYER_DEAD", "PlayerDeadEvent")
+	-- Forever sends kills as a separate PARTY_KILL event, outside the closed combat log.
+	Spy:RegisterEvent("PARTY_KILL", "PartyKillEvent")
+	-- Stealth and level guesses come from enemies' spell casts (ForeverDetection.lua).
+	Spy:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", "SpellCastEvent")
+	Spy:StartUnitScan()
 	Spy:RegisterEvent("CHAT_MSG_CHANNEL_NOTICE", "ChannelNoticeEvent")
 	Spy:RegisterEvent("NAME_PLATE_UNIT_ADDED", "NamePlateEvent")
 	Spy:RegisterEvent("NAME_PLATE_UNIT_REMOVED", "NamePlateEvent")
@@ -1898,9 +1976,11 @@ function Spy:OnDisable()
 	Spy:UnregisterEvent("UNIT_FACTION")
 	Spy:UnregisterEvent("PLAYER_TARGET_CHANGED")
 	Spy:UnregisterEvent("UPDATE_MOUSEOVER_UNIT")
-	Spy:UnregisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 	Spy:UnregisterEvent("PLAYER_REGEN_ENABLED")
 	Spy:UnregisterEvent("PLAYER_DEAD")
+	Spy:UnregisterEvent("PARTY_KILL")
+	Spy:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+	Spy:StopUnitScan()
 	Spy:UnregisterEvent("CHAT_MSG_CHANNEL_NOTICE")
 	Spy:UnregisterEvent("NAME_PLATE_UNIT_ADDED")
 	Spy:UnregisterEvent("NAME_PLATE_UNIT_REMOVED")
@@ -2087,7 +2167,7 @@ end
 
 function Spy:ZoneChanged()
 	Spy.InInstance = false
-	local pvpType = GetZonePVPInfo()
+	local pvpType = C_PvP.GetZonePVPInfo()
  	local zone = GetZoneText()
 	local subZone = GetSubZoneText()
 	local InFilteredZone = Spy:InFilteredZone(subZone)
@@ -2134,134 +2214,7 @@ function Spy:InFilteredZone(subzone)
 	return InFilteredZone
 end
 
-function Spy:PlayerTargetEvent()
-	local name = GetUnitName("target", true)
-	if name and UnitIsPlayer("target") and not SpyPerCharDB.IgnoreData[name] then
-		local playerData = SpyPerCharDB.PlayerData[name]
-		if UnitIsEnemy("player", "target") then
-			name = string.gsub(name, " %- ", "-")
-
-			local learnt = true
-			if playerData and playerData.isGuess == false then learnt = false end
-
-			local x, class = UnitClass("target")
-			local race = select(1,UnitRace("target"))
-			local level = tonumber(UnitLevel("target"))
-			local guild = GetGuildInfo("target")
-			local guess = false
-			if level == Spy.Skull then
-				if playerData and playerData.level then
-					if playerData.level > (UnitLevel("player") + 10) and playerData.level < Spy.MaximumPlayerLevel then	
-						guess = true
-						level = nil
-					elseif UnitLevel("player") < Spy.MaximumPlayerLevel - 9 then
-						guess = true
-						level = UnitLevel("player") + 10
-					end	
-				else
-					guess = true
-					level = UnitLevel("player") + 10
-				end
---			else
---				guess = true
---				level = nil
-			end
-			
-			Spy:UpdatePlayerData(name, class, level, race, guild, true, guess)
-			if Spy.EnabledInZone then
-				Spy:AddDetected(name, time(), learnt)
-			end
-		elseif playerData then
-			Spy:RemovePlayerData(name)
-		end
-	end
-end
-
-function Spy:PlayerMouseoverEvent()
-	local name = GetUnitName("mouseover", true)
-	if name and UnitIsPlayer("mouseover") and not SpyPerCharDB.IgnoreData[name] then
-		local playerData = SpyPerCharDB.PlayerData[name]
-		if UnitIsEnemy("player", "mouseover") then
-			name = string.gsub(name, " %- ", "-")
-
-			local learnt = true
-			if playerData and playerData.isGuess == false then learnt = false end
-
-			local x, class = UnitClass("mouseover")
-			local race = select(1,UnitRace("mouseover"))
-			local level = tonumber(UnitLevel("mouseover"))
-			local guild = GetGuildInfo("mouseover")
-			local guess = false
-			if level == Spy.Skull then
-				if playerData and playerData.level then
-					if playerData.level > (UnitLevel("player") + 10) and playerData.level < Spy.MaximumPlayerLevel then	
-						guess = true
-						level = nil
-					elseif UnitLevel("player") < Spy.MaximumPlayerLevel - 9 then
-						guess = true
-						level = UnitLevel("player") + 10
-					end	
-				else
-					guess = true
-					level = UnitLevel("player") + 10
-				end
---			else
---				guess = true
---				level = nil
-			end
-
-			Spy:UpdatePlayerData(name, class, level, race, guild, true, guess)
-			if Spy.EnabledInZone then
-				Spy:AddDetected(name, time(), learnt)
-			end
-		elseif playerData then 
-			Spy:RemovePlayerData(name)
-		end
-	end
-end
-
-function Spy:NamePlateEvent(_, unit)
-	local name = GetUnitName(unit, true)
-	if name and UnitIsPlayer(unit) and not SpyPerCharDB.IgnoreData[name] then
-		local playerData = SpyPerCharDB.PlayerData[name]
-		if UnitIsEnemy("player", unit) then
-			name = string.gsub(name, " %- ", "-")
-
-			local learnt = true
-			if playerData and playerData.isGuess == false then learnt = false end
-
-			local x, class = UnitClass(unit)
-			local race = select(1,UnitRace(unit))
-			local level = tonumber(UnitLevel(unit))
-			local guild = GetGuildInfo(unit)
-			local guess = false
-			if level == Spy.Skull then
-				if playerData and playerData.level then
-					if playerData.level > (UnitLevel("player") + 10) and playerData.level < Spy.MaximumPlayerLevel then	
-						guess = true
-						level = nil
-					elseif UnitLevel("player") < Spy.MaximumPlayerLevel - 9 then
-						guess = true
-						level = UnitLevel("player") + 10
-					end	
-				else
-					guess = true
-					level = UnitLevel("player") + 10
-				end
---			else
---				guess = true
---				level = nil
-			end
-
-			Spy:UpdatePlayerData(name, class, level, race, guild, true, guess)
-			if Spy.EnabledInZone then
-				Spy:AddDetected(name, time(), learnt)
-			end
-		elseif playerData then 
-			Spy:RemovePlayerData(name)
-		end
-	end
-end
+-- PlayerTargetEvent, PlayerMouseoverEvent and NamePlateEvent live in ForeverDetection.lua.
 
 function Spy:CombatLogEvent(info, timestamp, event, hideCaster, srcGUID, srcName, srcFlags, sourceRaidFlags, dstGUID, dstName, dstFlags, destRaidFlags, ...)
 timestamp, event, hideCaster, srcGUID, srcName, srcFlags, sourceRaidFlags, dstGUID, dstName, dstFlags, destRaidFlags, arg12, arg13, arg14, arg15, arg16 = CombatLogGetCurrentEventInfo()
@@ -2410,23 +2363,7 @@ function Spy:LeftCombatEvent()
 	Spy:RefreshCurrentList()
 end
 
-function Spy:PlayerDeadEvent()
-	if Spy.LastAttack then
-		local playerData = SpyPerCharDB.PlayerData[Spy.LastAttack]
-		if playerData then
-			if not playerData.loses then
-				playerData.loses = 0
-			end
-			playerData.loses = playerData.loses + 1
-			-- Update account-wide stats (for your own cross-alt tracking)
-			Spy:UpdateAccountStats(Spy.LastAttack, 0, 1)
-			-- Broadcast PvP update if this is a KOS player (per-character stats)
-			if SpyPerCharDB.KOSData[Spy.LastAttack] then
-				Spy:BroadcastKOSPvPUpdate(Spy.LastAttack, "LOSS", playerData.wins or 0, playerData.loses)
-			end
-		end
-	end
-end
+-- Wins, losses and PlayerDeadEvent live in ForeverDetection.lua.
 
 function Spy:UnitPets(event, unit)
 	local petUnit
@@ -2952,6 +2889,17 @@ function Spy:RequestKOSSync(forceFullSync)
 	if Spy.db.profile.KOSSyncNotifications then
 		DEFAULT_CHAT_FRAME:AddMessage(L["SpySignatureColored"]..L["KOSSyncSent"])
 	end
+end
+
+-- Tooltip for the stats window buttons. The first line of the text is the title.
+function Spy:ShowButtonTooltip(button, key)
+	local title, body = strsplit("\n", L[key], 2)
+	GameTooltip:SetOwner(button, "ANCHOR_TOP")
+	GameTooltip:SetText(title)
+	if body then
+		GameTooltip:AddLine(body, 1, 0.82, 0, true)
+	end
+	GameTooltip:Show()
 end
 
 -- Manual sync command

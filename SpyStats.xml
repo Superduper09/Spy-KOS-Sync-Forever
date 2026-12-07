@@ -367,6 +367,12 @@
 							</Anchor>
                         </Anchors>
                         <Scripts>
+                            <OnEnter>
+								Spy:ShowButtonTooltip(self, "ForceSyncKOSTooltip")
+							</OnEnter>
+							<OnLeave>
+								GameTooltip:Hide()
+							</OnLeave>
                             <OnClick>
 								PlaySound(SOUNDKIT.U_CHAT_SCROLL_BUTTON)
                                 Spy:ForceFullKOSSync()
@@ -381,6 +387,12 @@
 							</Anchor>
                         </Anchors>
                         <Scripts>
+                            <OnEnter>
+								Spy:ShowButtonTooltip(self, "SyncKOSTooltip")
+							</OnEnter>
+							<OnLeave>
+								GameTooltip:Hide()
+							</OnLeave>
                             <OnClick>
 								PlaySound(SOUNDKIT.U_CHAT_SCROLL_BUTTON)
                                 Spy:ManualKOSSync()
@@ -791,32 +803,13 @@
                     </OnClick>
                 </Scripts>
             </CheckButton>
-            <CheckButton name="SpyStatsRealmCheckbox" inherits="SettingsCheckBoxTemplate">
-                <Size>
-                    <AbsDimension x="24" y="24" />
-                </Size>
-                <Anchors>
-                    <Anchor point="LEFT" relativeTo="SpyStatsKosCheckbox" relativePoint="RIGHT">
-                        <Offset x="40" y="0" />
-                    </Anchor>
-                </Anchors>
-                <HitRectInsets>
-                    <AbsInset left="0" right="0" top="0" bottom="0" />
-                </HitRectInsets>
-                <Scripts>
-                    <OnClick>
-						PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-                        SpyStats:Filter()
-                    </OnClick>
-                </Scripts>
-            </CheckButton>
             <CheckButton name="SpyStatsWinsLosesCheckbox" inherits="SettingsCheckBoxTemplate">
                 <Size>
                     <AbsDimension x="24" y="24" />
                 </Size>
                 <Anchors>
-					<Anchor point="LEFT" relativeTo="SpyStatsRealmCheckbox" relativePoint="RIGHT">
-                        <Offset x="70" y="0" />
+					<Anchor point="LEFT" relativeTo="SpyStatsKosCheckbox" relativePoint="RIGHT">
+                        <Offset x="40" y="0" />
                     </Anchor>
                 </Anchors>
                 <HitRectInsets>
@@ -859,12 +852,6 @@
 				</FontString>
 			</Layer>
 			<Layer level="ARTWORK">
-				<FontString name="SpyStatsRealmCheckboxText" text="L_Realm" justifyH="LEFT" inherits="GameFontHighlight">
-					<Size x="70" y="32"/>
-					<Anchors>
-						<Anchor point="Left" relativeTo="SpyStatsRealmCheckbox" x="25" y="0"/>
-					</Anchors>
-				</FontString>
 			</Layer>
 			<Layer level="ARTWORK">
 				<FontString name="SpyStatsWinsLosesCheckboxText" text="L_Won/Lost" justifyH="LEFT" inherits="GameFontHighlight">

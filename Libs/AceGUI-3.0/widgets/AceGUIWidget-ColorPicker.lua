@@ -54,30 +54,25 @@ local function ColorSwatch_OnClick(frame)
 		ColorPickerFrame:SetFrameLevel(frame:GetFrameLevel() + 10)
 		ColorPickerFrame:SetClampedToScreen(true)
 
-		ColorPickerFrame.func = function()
-			local r, g, b = ColorPickerFrame:GetColorRGB()
-			local a = 1 - OpacitySliderFrame:GetValue()
-			ColorCallback(self, r, g, b, a)
-		end
-
-		ColorPickerFrame.hasOpacity = self.HasAlpha
-		ColorPickerFrame.opacityFunc = function()
-			local r, g, b = ColorPickerFrame:GetColorRGB()
-			local a = 1 - OpacitySliderFrame:GetValue()
-			ColorCallback(self, r, g, b, a, true)
-		end
-
 		local r, g, b, a = self.r, self.g, self.b, self.a
-		if self.HasAlpha then
-			ColorPickerFrame.opacity = 1 - (a or 0)
-		end
-		ColorPickerFrame:SetColorRGB(r, g, b)
-
-		ColorPickerFrame.cancelFunc = function()
-			ColorCallback(self, r, g, b, a, true)
-		end
-
-		ColorPickerFrame:Show()
+		ColorPickerFrame:SetupColorPickerAndShow({
+			r = r,
+			g = g,
+			b = b,
+			hasOpacity = self.HasAlpha,
+			opacity = a,
+			swatchFunc = function()
+				local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+				ColorCallback(self, nr, ng, nb, ColorPickerFrame:GetColorAlpha())
+			end,
+			opacityFunc = function()
+				local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+				ColorCallback(self, nr, ng, nb, ColorPickerFrame:GetColorAlpha(), true)
+			end,
+			cancelFunc = function()
+				ColorCallback(self, r, g, b, a, true)
+			end,
+		})
 	end
 	AceGUI:ClearFocus()
 end

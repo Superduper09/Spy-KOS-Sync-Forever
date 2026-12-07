@@ -5,6 +5,7 @@ Fork of [Spy (TBC/Classic)](https://www.curseforge.com/wow/addons/spy-tbc) with 
 - **Reason attribution** - Track who added each KOS player and why
 - **Guild PvP stats** - See guildmates' wins/losses vs KOS players
 - **Guild Details popup** - Left-click any KOS player in Stats window
+- **Watch list** - Mark friendly players who caused you trouble and get alerted when they are detected nearby, join your group or whisper you
 
 See [CHANGELOG_KOS_SYNC.md](CHANGELOG_KOS_SYNC.md) for full details.
 
@@ -24,6 +25,25 @@ cd "World of Warcraft/_forever_/Interface/AddOns"
 git clone https://github.com/Superduper09/Spy-KOS-Sync-Forever.git Spy
 ```
 To update: `cd Spy && git pull`
+
+## Watch List
+
+Keep a private list of friendly players you want to avoid, with a note about why. It is shared across your characters on the same realm and is never sent to your guild or anyone else.
+
+```
+/spy watch target, stole my mob
+/spy watch Judgy Wudgy, ninja looted in a party
+/spy unwatch Judgy Wudgy
+/spy watchlist
+```
+
+Names can contain spaces, so put a comma between the name and the reason.
+
+You can also right-click a friendly player's name or portrait, including their name in chat, and choose **Spy: Watch player...** to type a reason. The same menu lets you change the reason or stop watching them. This also works in the Recent Allies list, where watched players get an eye icon and their reason in the tooltip. The statistics window (`/spy stats`) has a **Watched** tab listing everyone you watch, with their reason and when and where you last saw them.
+
+Spy also alerts you when a watched player whispers you.
+
+Spy can only notice a player when you target or mouse over them, their nameplate appears, or they join your group. WoW Forever does not give addons the combat log, so type `/spy nameplates` to turn on enemy nameplates and keep them always shown. Visible enemies are checked every second. Stealth alerts come from the enemy's own Stealth, Vanish or Prowl cast, and Spy warns you when an enemy within nameplate range targets you. A win is your killing blow (or your pet's) on an enemy Spy has seen; a loss is the killing blow in Blizzard's Death Recap, or the one enemy who had you targeted when the recap cannot tell.
 
 ---
 

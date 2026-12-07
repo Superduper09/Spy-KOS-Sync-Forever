@@ -50,5 +50,7 @@ Widgets.lua
 WindowOrder.lua
 MainWindow.lua
 List.lua
+Watch.lua
+ForeverDetection.lua
 SpyStats.xml
 SpyData.lua

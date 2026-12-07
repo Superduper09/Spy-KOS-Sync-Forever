@@ -16,7 +16,8 @@ Spy is a World of Warcraft addon for detecting and alerting players to the prese
 
 ### Core Files
 
-- **Spy.lua**: Main addon logic, initialization, options configuration, event handling, player detection via combat log parsing
+- **Spy.lua**: Main addon logic, initialization, options configuration, event registration, guild KOS sync (its `CombatLogEvent` is dead code on Forever)
+- **ForeverDetection.lua**: Forever replacements for the combat log: `Spy:ScanUnit` (target, mouseover, nameplates, rescanned every second), stealth from `UNIT_SPELLCAST_SUCCEEDED`, the "targeting you" alert, wins from `PARTY_KILL` plus a pet-kill fallback on `UNIT_DIED`, losses from the Death Recap killing blow or the one enemy who targeted you, the GUID-to-name cache and `/spy nameplates`. Handlers are wrapped so an error is reported once, not every second
 - **SpyData.lua**: Data layer module handling player storage, session management, PvP tracking, and win/loss statistics
 - **SpyStats.lua**: Statistics window module for displaying enemy encounter history with sorting/filtering
 - **MainWindow.lua**: Main UI window creation, bar management, tooltips, alert window, map pins
@@ -24,6 +25,7 @@ Spy is a World of Warcraft addon for detecting and alerting players to the prese
 - **Widgets.lua**: Base frame creation utilities
 - **Colors.lua**: Color management and registration system
 - **Fonts.lua**: Font string management
+- **Watch.lua**: Local watch list for friendly players: detection, alerts (nearby, group, whisper), tooltip line, right-click menu entries via `Menu.ModifyMenu`, the reason popup, Recent Allies marks (Forever's list is `SocialUIFrame.RecentAlliesList`, a tree whose nodes hold `characterData`) and slash command handlers. A watched name saved without a realm matches any realm. Data lives in `SpyDB.WatchData[realm]`, separate from `PlayerData` (which Spy deletes for non-enemies), and must never be sent over addon comms
 - **WindowOrder.lua**: Window z-order management
 
 ### Data Storage
@@ -36,7 +38,7 @@ Spy is a World of Warcraft addon for detecting and alerting players to the prese
 
 ### Key Systems
 
-1. **Detection System**: Parses combat log events (`COMBAT_LOG_EVENT_UNFILTERED`) to detect enemy players by their actions
+1. **Detection System**: See ForeverDetection.lua. Forever treats registering `COMBAT_LOG_EVENT_UNFILTERED` as a forbidden action ("blocked from an action" popup), and `pcall` does not catch it, so never register it. Values from the API can be secret (`issecretvalue`); read them through `Readable`. `GetPlayerInfoByGUID` returns a Forever surname in the realm slot, so match GUIDs through `Spy.GUIDNames` (filled by the scan) first
 2. **Alert System**: Visual/audio alerts for detected enemies, stealth detection, and KoS players
 3. **List Management**: Four lists (Nearby, Last Hour, Ignore, Kill On Sight) with automatic expiration
 4. **Communication**: Shares detected players with party/raid/guild via AceComm
@@ -88,4 +90,8 @@ Do not add `Co-Authored-By: Claude` trailers or "Generated with Claude Code" lin
 - `/spy clear` - Clear nearby list
 - `/spy config` - Open options
 - `/spy ignore <name>` - Toggle ignore
+- `/spy watch <name|target>, <reason>` - Add a player to the local watch list (names can contain spaces on Forever, so a comma ends the name)
+- `/spy unwatch <name|target>` - Remove a player from the watch list
+- `/spy watchlist` - Print the watch list
 - `/spy stats` - Open statistics window
+- `/spy nameplates` - Turn on enemy nameplates and Always show nameplates

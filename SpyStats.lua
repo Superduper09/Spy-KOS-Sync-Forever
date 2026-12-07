@@ -72,13 +72,13 @@ function SpyStats:OnInitialize()
 
     -- localization
     SpyStatsKosCheckboxText:SetText(L["KOS"])
-    SpyStatsRealmCheckboxText:SetText(L["Realm"])
     SpyStatsWinsLosesCheckboxText:SetText(L["Won/Lost"])
     SpyStatsReasonCheckboxText:SetText(L["Reason"])
     SpyStatsSyncButton:SetText(L["SyncKOS"])
     SpyStatsForceSyncButton:SetText(L["ForceSyncKOS"])
 
     table.insert(UISpecialFrames, "SpyStatsFrame")
+    self:CreateWatchedTab()
 end
 
 function SpyStats:OnDisable()
@@ -88,7 +88,6 @@ end
 function SpyStats:Show()
     SpyStatsFilterBox:SetText("")
     SpyStatsKosCheckbox:SetChecked(false)
-    SpyStatsRealmCheckbox:SetChecked(false)
     SpyStatsWinsLosesCheckbox:SetChecked(false)
     SpyStatsReasonCheckbox:SetChecked(false)
 	local HonorKills, _, HighestRank = GetPVPLifetimeStats("player")
@@ -181,7 +180,6 @@ function SpyStats:Filter()
 
     local filter = SpyStatsFilterBox:GetText() or ""
     local filterkos = SpyStatsKosCheckbox:GetChecked()
-    local filterrealm = SpyStatsRealmCheckbox:GetChecked()
     local filterpvp = SpyStatsWinsLosesCheckbox:GetChecked()
     local filterreason = SpyStatsReasonCheckbox:GetChecked()
 	
@@ -189,7 +187,7 @@ function SpyStats:Filter()
     for _, unit in ipairs(units.recent) do
         local session = SpyData:GetUnitSession(unit)
 
-        if (filter == "" or (unit.name and unit.name:sub(1, string.len(filter)):lower() == filter:lower()) or (unit.guild and unit.guild:sub(1, string.len(filter)):lower() == filter:lower())) and (not filterkos or unit.kos) and (not filterrealm or unit.name and not unit.name:find "-") and (not filterpvp or ((unit.wins and unit.wins > 0) or (unit.loses and unit.loses > 0))) and (not filterreason or unit.reason) then
+        if (filter == "" or (unit.name and unit.name:sub(1, string.len(filter)):lower() == filter:lower()) or (unit.guild and unit.guild:sub(1, string.len(filter)):lower() == filter:lower())) and (not filterkos or unit.kos) and (not filterpvp or ((unit.wins and unit.wins > 0) or (unit.loses and unit.loses > 0))) and (not filterreason or unit.reason) then
 			units.display[i] = unit
 			i = i + 1
         end
@@ -203,6 +201,10 @@ function SpyStats:Filter()
 end
 
 function SpyStats:Refresh()
+    if self.showWatched then
+        self:RefreshWatched()
+        return
+    end
     if self.refreshing then
 		return
 	end
@@ -718,4 +720,163 @@ function Spy:ShowGuildDetailsPopup(unit)
     frame.content:SetHeight(math.max(textHeight + 20, 300))
 
     frame:Show()
+end
+
+-- Watched tab: friendly players on the watch list (Watch.lua), kept separate from enemy history.
+local WATCH_ROWS = 34
+local WATCH_ROW_HEIGHT = 15
+local watchedRows = {}
+local watchedNames = {}
+
+-- Controls that only apply to the enemy list.
+local function EnemyOnlyControls()
+    return {
+        SpyStatsPlayerHistoryFrame, SpyStatsTabFrameTabContentFrameScrollFrame,
+        SpyStatsFrameShowOnlyText, SpyStatsKosCheckbox, SpyStatsKosCheckboxText,
+        SpyStatsWinsLosesCheckbox, SpyStatsWinsLosesCheckboxText,
+        SpyStatsReasonCheckbox, SpyStatsReasonCheckboxText,
+        SpyStatsSyncButton, SpyStatsForceSyncButton, SpyStatsHonorKillsText,
+    }
+end
+
+local function ShowWatchedMenu(row)
+    local name = row.watchName
+    if not name or not MenuUtil then return end
+    MenuUtil.CreateContextMenu(row, function(_, rootDescription)
+        rootDescription:CreateTitle(name)
+        rootDescription:CreateButton(L["WatchMenuEdit"], function() Spy:EditWatchReason(name) end)
+        rootDescription:CreateButton(L["WatchMenuRemove"], function() Spy:StopWatching(name) end)
+    end)
+end
+
+function SpyStats:SetWatchedTab(watched)
+    self.showWatched = watched
+    for _, control in ipairs(EnemyOnlyControls()) do
+        control:SetShown(not watched)
+    end
+    self.watchedPanel:SetShown(watched)
+    self.enemiesTabButton:SetEnabled(watched)
+    self.watchedTabButton:SetEnabled(not watched)
+    if watched then
+        self:RefreshWatched()
+    else
+        self:Recalulate()
+    end
+end
+
+function SpyStats:CreateWatchedTab()
+    local content = SpyStatsTabFrameTabContentFrame
+
+    -- Tab buttons in the space above the list. The selected tab is shown disabled.
+    local enemies = CreateFrame("Button", nil, SpyStatsTabFrame, "UIPanelButtonTemplate")
+    enemies:SetSize(90, 20)
+    enemies:SetPoint("TOPLEFT", SpyStatsTabFrame, "TOPLEFT", 8, 0)
+    enemies:SetText(L["StatsTabEnemies"])
+    enemies:SetScript("OnClick", function() SpyStats:SetWatchedTab(false) end)
+    enemies:SetEnabled(false)
+    self.enemiesTabButton = enemies
+
+    local watched = CreateFrame("Button", nil, SpyStatsTabFrame, "UIPanelButtonTemplate")
+    watched:SetSize(90, 20)
+    watched:SetPoint("LEFT", enemies, "RIGHT", 4, 0)
+    watched:SetText(L["StatsTabWatched"])
+    watched:SetScript("OnClick", function() SpyStats:SetWatchedTab(true) end)
+    self.watchedTabButton = watched
+
+    local panel = CreateFrame("Frame", nil, content)
+    panel:SetAllPoints()
+    panel:Hide()
+    self.watchedPanel = panel
+
+    -- Column layout: name, reason, last seen, added.
+    local columns = {
+        { key = "name", title = NAME, x = 8, width = 160 },
+        { key = "reason", title = L["Reason"], x = 176, width = 470 },
+        { key = "seen", title = L["StatsWatchedLastSeen"], x = 654, width = 300 },
+        { key = "added", title = L["StatsWatchedAdded"], x = 962, width = 80 },
+    }
+    for _, column in ipairs(columns) do
+        local header = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        header:SetPoint("TOPLEFT", panel, "TOPLEFT", column.x, -10)
+        header:SetText(column.title)
+    end
+
+    local scroll = CreateFrame("ScrollFrame", "SpyStatsWatchedScrollFrame", panel, "FauxScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -24)
+    scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 10)
+    scroll:SetScript("OnVerticalScroll", function(frame, offset)
+        FauxScrollFrame_OnVerticalScroll(frame, offset, WATCH_ROW_HEIGHT, function() SpyStats:RefreshWatched() end)
+    end)
+    self.watchedScroll = scroll
+
+    for i = 1, WATCH_ROWS do
+        local row = CreateFrame("Button", nil, panel)
+        row:SetHeight(WATCH_ROW_HEIGHT)
+        row:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -24 - (i - 1) * WATCH_ROW_HEIGHT)
+        row:SetPoint("RIGHT", panel, "RIGHT", -38, 0)
+        row:SetHighlightTexture("Interface/FriendsFrame/UI-FriendsFrame-HighlightBar")
+        row:RegisterForClicks("RightButtonUp")
+        row:SetScript("OnClick", ShowWatchedMenu)
+        row.cells = {}
+        for _, column in ipairs(columns) do
+            local cell = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            cell:SetPoint("LEFT", row, "LEFT", column.x, 0)
+            cell:SetWidth(column.width)
+            cell:SetJustifyH("LEFT")
+            cell:SetWordWrap(false)
+            row.cells[column.key] = cell
+        end
+        watchedRows[i] = row
+    end
+
+    local empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    empty:SetPoint("TOP", panel, "TOP", 0, -60)
+    empty:SetText(L["StatsWatchedEmpty"])
+    self.watchedEmpty = empty
+end
+
+function SpyStats:RefreshWatched()
+    if not self.watchedPanel then return end
+    local list = Spy:GetWatchList()
+    local filter = strlower(SpyStatsFilterBox:GetText() or "")
+
+    wipe(watchedNames)
+    for name, entry in pairs(list) do
+        local reason = entry.reason or ""
+        if filter == "" or strfind(strlower(name), filter, 1, true) or strfind(strlower(reason), filter, 1, true) then
+            watchedNames[#watchedNames + 1] = name
+        end
+    end
+    -- Most recently seen first, then never-seen players by when they were added.
+    table.sort(watchedNames, function(a, b)
+        local ea, eb = list[a], list[b]
+        local ta, tb = ea.lastSeen or 0, eb.lastSeen or 0
+        if ta ~= tb then return ta > tb end
+        return (ea.addedAt or 0) > (eb.addedAt or 0)
+    end)
+
+    FauxScrollFrame_Update(self.watchedScroll, #watchedNames, WATCH_ROWS, WATCH_ROW_HEIGHT)
+    local offset = FauxScrollFrame_GetOffset(self.watchedScroll)
+    for i = 1, WATCH_ROWS do
+        local row = watchedRows[i]
+        local name = watchedNames[i + offset]
+        if name then
+            local entry = list[name]
+            row.watchName = name
+            row.cells.name:SetText(name)
+            row.cells.name:SetTextColor(1, 0.5, 0)
+            row.cells.reason:SetText((entry.reason and entry.reason ~= "") and entry.reason or L["WatchNoReason"])
+            if entry.lastSeen then
+                row.cells.seen:SetText(Spy:FormatTime(entry.lastSeen).." - "..(entry.lastZone or "?"))
+            else
+                row.cells.seen:SetText(L["StatsWatchedNever"])
+            end
+            row.cells.added:SetText(entry.addedAt and date("%Y-%m-%d", entry.addedAt) or "?")
+            row:Show()
+        else
+            row.watchName = nil
+            row:Hide()
+        end
+    end
+    self.watchedEmpty:SetShown(next(list) == nil)
 end

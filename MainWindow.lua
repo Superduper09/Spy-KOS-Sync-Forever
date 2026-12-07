@@ -1337,7 +1337,7 @@ function Spy:ShowAlert(type, name, source, location)
 	elseif (type == "kosaway" or type == "kosguildaway") and Spy.AlertType ~= "kos" and Spy.AlertType ~= "kosguild" and Spy.AlertType ~= "stealth" then
 		local realmSeparator = strfind(source, "-")
 		if realmSeparator and realmSeparator > 1 then
-			source = string.gsub(strsub(source, 1, realmSeparator - 1), " ", "")
+			source = strtrim(strsub(source, 1, realmSeparator - 1))
 		end
 		Spy.Colors:RegisterBorder("Alert", "Away Border", Spy.AlertWindow)
 		Spy.AlertWindow.Icon:SetBackdrop({ bgFile = "Interface\\Icons\\Ability_Hunter_SniperShot" })
@@ -1351,6 +1351,45 @@ function Spy:ShowAlert(type, name, source, location)
 		Spy.AlertWindow.Location:SetText(location)
 		if (Spy.AlertWindow.Title:GetStringWidth() < Spy.AlertWindow.Location:GetStringWidth()) then
 			Spy.AlertWindow:SetWidth(Spy.AlertWindow.Location:GetStringWidth() + 52)
+		else
+			Spy.AlertWindow:SetWidth(Spy.AlertWindow.Title:GetStringWidth() + 52)
+		end
+
+		SpyFrameFlashStop(Spy.AlertWindow)
+		SpyFrameFlash(Spy.AlertWindow, 0, 1, 4, false, 3, 0)
+		Spy.AlertType = type
+	elseif type == "targetsyou" and Spy.AlertType ~= "kos" and Spy.AlertType ~= "kosguild" and Spy.AlertType ~= "stealth" and Spy.AlertType ~= "prowl" then
+		Spy.Colors:RegisterBorder("Alert", "KOS Border", Spy.AlertWindow)
+		Spy.AlertWindow.Icon:SetBackdrop({ bgFile = "Interface\\Icons\\Ability_Hunter_SniperShot" })
+		Spy.Colors:RegisterBorder("Alert", "Background", Spy.AlertWindow.Icon)
+		Spy.Colors:RegisterBackground("Alert", "Icon", Spy.AlertWindow.Icon)
+		Spy.Colors:RegisterFont("Alert", "KOS Text", Spy.AlertWindow.Title)
+		Spy.AlertWindow.Title:SetText(L["AlertTargetsYouTitle"])
+		Spy.Colors:RegisterFont("Alert", "Name Text", Spy.AlertWindow.Name)
+		Spy.AlertWindow.Name:SetText(name)
+		Spy.AlertWindow.Location:SetText("")
+		if (Spy.AlertWindow.Title:GetStringWidth() < Spy.AlertWindow.Name:GetStringWidth()) then
+			Spy.AlertWindow:SetWidth(Spy.AlertWindow.Name:GetStringWidth() + 52)
+		else
+			Spy.AlertWindow:SetWidth(Spy.AlertWindow.Title:GetStringWidth() + 52)
+		end
+
+		SpyFrameFlashStop(Spy.AlertWindow)
+		SpyFrameFlash(Spy.AlertWindow, 0, 1, 4, false, 3, 0)
+		Spy.AlertType = type
+	elseif (type == "watch" or type == "watchgroup" or type == "watchwhisper") and Spy.AlertType ~= "kos" and Spy.AlertType ~= "kosguild" and Spy.AlertType ~= "stealth" and Spy.AlertType ~= "prowl" then
+		Spy.Colors:RegisterBorder("Alert", "Away Border", Spy.AlertWindow)
+		Spy.AlertWindow.Icon:SetBackdrop({ bgFile = "Interface\\Icons\\INV_Misc_Note_01" })
+		Spy.Colors:RegisterBorder("Alert", "Background", Spy.AlertWindow.Icon)
+		Spy.Colors:RegisterBackground("Alert", "Icon", Spy.AlertWindow.Icon)
+		Spy.Colors:RegisterFont("Alert", "Away Text", Spy.AlertWindow.Title)
+		Spy.AlertWindow.Title:SetText(L["AlertTitle_"..type])
+		Spy.Colors:RegisterFont("Alert", "Name Text", Spy.AlertWindow.Name)
+		Spy.AlertWindow.Name:SetText(name)
+		Spy.Colors:RegisterFont("Alert", "Location Text", Spy.AlertWindow.Location)
+		Spy.AlertWindow.Location:SetText(location)
+		if (Spy.AlertWindow.Title:GetStringWidth() < Spy.AlertWindow.Name:GetStringWidth()) then
+			Spy.AlertWindow:SetWidth(Spy.AlertWindow.Name:GetStringWidth() + 52)
 		else
 			Spy.AlertWindow:SetWidth(Spy.AlertWindow.Title:GetStringWidth() + 52)
 		end
@@ -1417,7 +1456,7 @@ end
 
 --hooksecurefunc("TargetFrame_Update", function()
 hooksecurefunc(TargetFrame, "Update", function()
-	if Spy.db.profile.ShowKoSButton then
+	if Spy.db and Spy.db.profile.ShowKoSButton then
 		if (UnitIsEnemy("player","target") and UnitIsPlayer("target")) then
 			local name = GetUnitName("target", true)	
 			if SpyPerCharDB.KOSData[name] then

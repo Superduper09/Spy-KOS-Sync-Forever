@@ -17,16 +17,18 @@ local Cur_Name
 local TempColor = {}
 local _
 
+local Cur_HasOpacity, Cur_Previous
+
 local function Color_Change()
 	local r, g, b = ColorPickerFrame:GetColorRGB()
 
 	TempColor.r = r
 	TempColor.g = g
 	TempColor.b = b
-	if not ColorPickerFrame.hasOpacity then
+	if not Cur_HasOpacity then
 		TempColor.a = nil
 	else
-		TempColor.a = 1.0-OpacitySliderFrame:GetValue()
+		TempColor.a = ColorPickerFrame:GetColorAlpha()
 	end
 
 	Colors:SetColor(Cur_Branch,Cur_Name, TempColor)
@@ -34,7 +36,7 @@ end
 
 local function Opacity_Change()
 	local r, g, b = ColorPickerFrame:GetColorRGB()
-	local a = 1.0 - OpacitySliderFrame:GetValue()
+	local a = ColorPickerFrame:GetColorAlpha()
 
 	TempColor.r = r
 	TempColor.g = g
@@ -48,7 +50,7 @@ local function Fake_Change()
 end
 
 local function Color_Cancel()
-	Colors:SetColor(Cur_Branch, Cur_Name, ColorPickerFrame.previousValues)
+	Colors:SetColor(Cur_Branch, Cur_Name, Cur_Previous)
 end
 
 function Colors:GetColor(Branch, Name)
@@ -291,27 +293,26 @@ function Colors:EditColor(Branch, Name, Attach)
 	Cur_Name = Name
 
 	ColorPickerFrame:Hide()
-	PlaySound("igMainMenuOptionCheckBoxOn")
-	local r, g, b = ColorPickerFrame:GetColorRGB()
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 
 	local c = Colors:GetColor(Branch, Name)
 
-	if c.a then
-		ColorPickerFrame.hasOpacity = true
-		ColorPickerFrame.opacity = 1.0 - c.a
-		ColorPickerFrame.opacityFunc = Opacity_Change
-	else
-		ColorPickerFrame.hasOpacity = false
-		ColorPickerFrame.opacityFunc = nil
-	end
-	ColorPickerFrame.func = Color_Change
+	Cur_HasOpacity = c.a ~= nil
+	Cur_Previous = { r = c.r, g = c.g, b = c.b, a = c.a }
 
-	ColorPickerFrame:SetColorRGB(c.r, c.g, c.b)
-	ColorPickerFrame.previousValues = c
-	ColorPickerFrame.cancelFunc = Color_Cancel
+	ColorPickerFrame:SetupColorPickerAndShow({
+		r = c.r,
+		g = c.g,
+		b = c.b,
+		hasOpacity = Cur_HasOpacity,
+		opacity = c.a,
+		swatchFunc = Color_Change,
+		opacityFunc = Cur_HasOpacity and Opacity_Change or nil,
+		cancelFunc = Color_Cancel,
+	})
 
-	ColorPickerFrame:ClearAllPoints()
 	if Attach then
+		ColorPickerFrame:ClearAllPoints()
 		local leftPos = Attach:GetLeft()
 		local rightPos = Attach:GetRight()
 		local side
@@ -335,7 +336,6 @@ function Colors:EditColor(Branch, Name, Attach)
 
 		ColorPickerFrame:SetPoint(oside, Attach, side, 0, 0)
 	end
-	ColorPickerFrame:Show()
 end
 
 function Colors:Debug()

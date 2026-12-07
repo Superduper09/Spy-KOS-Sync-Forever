@@ -327,7 +327,8 @@ worldmapPinsPool.creationFunc = function(framePool)
     return Mixin(frame, worldmapProviderPin)
 end
 worldmapPinsPool.resetterFunc = function(pinPool, pin)
-    FramePool_HideAndClearAnchors(pinPool, pin)
+    pin:Hide()
+    pin:ClearAllPoints()
     pin:OnReleased()
 
     pin.pinTemplate = nil
